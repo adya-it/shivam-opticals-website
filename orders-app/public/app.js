@@ -152,6 +152,7 @@ document.getElementById('orderForm').addEventListener('submit', async (e) => {
     branch: currentBranch,
     customerName: document.getElementById('customerName').value.trim(),
     phone: document.getElementById('phone').value.trim(),
+    initialStatus: document.getElementById('initialStatus').value,
     prescription: {
       r_sph: document.getElementById('r_sph').value.trim(),
       r_cyl: document.getElementById('r_cyl').value.trim(),

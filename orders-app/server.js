@@ -293,9 +293,16 @@ app.get('/api/orders', checkPin, (req, res) => {
   res.json(filtered);
 });
 
-// Create a new order -> sends order_placed template
+// Create a new order. Normally starts as 'placed' and sends order_placed, but staff
+// can also create an order that's already 'ready' or already 'collected' (e.g. logging
+// a walk-in that was handed over on the spot) via initialStatus — the matching WhatsApp
+// template is sent for whichever status is chosen, and the order is still logged to the
+// Google Sheet exactly once, right here at creation, no matter which status it starts at.
 app.post('/api/orders', checkPin, async (req, res) => {
   const { branch, customerName, phone, prescription } = req.body;
+  const initialStatus = ['placed', 'ready', 'collected'].includes(req.body.initialStatus)
+    ? req.body.initialStatus
+    : 'placed';
   if (!branch || !customerName || !phone) {
     return res.status(400).json({ error: 'branch, customerName and phone are required' });
   }
@@ -304,30 +311,40 @@ app.post('/api/orders', checkPin, async (req, res) => {
     return res.status(400).json({ error: 'Unknown branch' });
   }
 
+  const now = new Date().toISOString();
   const order = {
     id: crypto.randomUUID(),
     branch,
     customerName,
     phone,
     prescription: prescription || {},
-    status: 'placed',
-    createdAt: new Date().toISOString(),
-    readyAt: null,
-    collectedAt: null,
+    status: initialStatus,
+    createdAt: now,
+    readyAt: initialStatus === 'ready' || initialStatus === 'collected' ? now : null,
+    collectedAt: initialStatus === 'collected' ? now : null,
   };
 
   const orders = loadOrders();
   orders.push(order);
   saveOrders(orders);
 
-  // Once Meta approves the image-header version of order_placed, flip
-  // slipImageEnabled to true in config.json -- until then this stays off so the
-  // currently-live (text-only) template keeps working without interruption.
-  let headerImageUrl;
-  if (config.slipImageEnabled && config.publicBaseUrl) {
-    headerImageUrl = `${config.publicBaseUrl}/api/orders/${order.id}/slip.png`;
+  let sendResult;
+  if (initialStatus === 'ready') {
+    sendResult = await sendTemplate(phone, 'order_ready', [customerName, branch]);
+  } else if (initialStatus === 'collected') {
+    const reviewLink = (config.branches[branch] || {}).reviewLink || '';
+    sendResult = await sendTemplate(phone, 'order_thankyou', [reviewLink]);
+  } else {
+    // Once Meta approves the image-header version of order_placed, flip
+    // slipImageEnabled to true in config.json -- until then this stays off so the
+    // currently-live (text-only) template keeps working without interruption.
+    let headerImageUrl;
+    if (config.slipImageEnabled && config.publicBaseUrl) {
+      headerImageUrl = `${config.publicBaseUrl}/api/orders/${order.id}/slip.png`;
+    }
+    sendResult = await sendTemplate(phone, 'order_placed', [customerName, branch], headerImageUrl);
   }
-  const sendResult = await sendTemplate(phone, 'order_placed', [customerName, branch], headerImageUrl);
+
   logToSheet(order);
   res.json({ order, whatsapp: sendResult });
 });
