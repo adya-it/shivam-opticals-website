@@ -13,11 +13,10 @@ if (!fs.existsSync(ORDERS_PATH)) fs.writeFileSync(ORDERS_PATH, '[]');
 
 const SLIP_LOGO_PATH = path.join(__dirname, 'public', 'images', 'logo.jpg');
 const SLIP_WIDTH = 600;
-// Header: a little room at the top for the "SHIVAM OPTICALS" title text, then the
-// signboard logo (which is wider than it is tall) sized to actually fit underneath it.
-const SLIP_HEADER_TITLE_HEIGHT = 46;
+// Header is just the signboard logo (it already has "SHIVAM OPTICALS" on it),
+// centered in the black band.
 const SLIP_LOGO_WIDTH = 300;
-const SLIP_HEADER_HEIGHT = 210;
+const SLIP_HEADER_HEIGHT = 170;
 const SLIP_HEIGHT = SLIP_HEADER_HEIGHT + 460;
 
 function escapeXml(str) {
@@ -49,7 +48,6 @@ function buildSlipSvg(order) {
 <svg width="${SLIP_WIDTH}" height="${SLIP_HEIGHT}" viewBox="0 0 ${SLIP_WIDTH} ${SLIP_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
   <rect width="${SLIP_WIDTH}" height="${SLIP_HEIGHT}" fill="#ffffff"/>
   <rect x="0" y="0" width="${SLIP_WIDTH}" height="${SLIP_HEADER_HEIGHT}" fill="#0a0a0a"/>
-  <text x="${SLIP_WIDTH / 2}" y="32" font-size="24" font-weight="700" letter-spacing="2" text-anchor="middle" fill="#ff6b6b" font-family="Arial, sans-serif">SHIVAM OPTICALS</text>
   <text x="${SLIP_WIDTH / 2}" y="${SLIP_HEADER_HEIGHT + 30}" font-size="18" fill="#667" text-anchor="middle" font-family="Arial, sans-serif">${escapeXml(order.branch)} Branch</text>
 
   <text x="60" y="${SLIP_HEADER_HEIGHT + 70}" font-size="18" fill="#667" font-family="Arial, sans-serif">Customer</text>
@@ -87,15 +85,11 @@ async function renderSlipPng(order) {
   let img = sharp(Buffer.from(svg));
 
   if (fs.existsSync(SLIP_LOGO_PATH)) {
-    // Leave room at the top of the header band for the "SHIVAM OPTICALS" title text,
-    // and center the logo in the remaining space below it.
-    const bandTop = SLIP_HEADER_TITLE_HEIGHT;
-    const bandHeight = SLIP_HEADER_HEIGHT - bandTop;
     const logoBuffer = await sharp(SLIP_LOGO_PATH).resize({ width: SLIP_LOGO_WIDTH }).toBuffer();
     const logoMeta = await sharp(logoBuffer).metadata();
     const logoWidth = logoMeta.width || SLIP_LOGO_WIDTH;
     const logoHeight = logoMeta.height || 90;
-    const top = bandTop + Math.max(Math.round((bandHeight - logoHeight) / 2), 4);
+    const top = Math.max(Math.round((SLIP_HEADER_HEIGHT - logoHeight) / 2), 4);
     const left = Math.round((SLIP_WIDTH - logoWidth) / 2);
     img = img.composite([{ input: logoBuffer, top, left }]);
   }
