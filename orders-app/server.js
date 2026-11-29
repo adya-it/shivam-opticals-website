@@ -13,8 +13,12 @@ if (!fs.existsSync(ORDERS_PATH)) fs.writeFileSync(ORDERS_PATH, '[]');
 
 const SLIP_LOGO_PATH = path.join(__dirname, 'public', 'images', 'logo.jpg');
 const SLIP_WIDTH = 600;
-const SLIP_HEADER_HEIGHT = 160;
-const SLIP_HEIGHT = 620;
+// Header: a little room at the top for the "SHIVAM OPTICALS" title text, then the
+// signboard logo (which is wider than it is tall) sized to actually fit underneath it.
+const SLIP_HEADER_TITLE_HEIGHT = 46;
+const SLIP_LOGO_WIDTH = 300;
+const SLIP_HEADER_HEIGHT = 210;
+const SLIP_HEIGHT = SLIP_HEADER_HEIGHT + 460;
 
 function escapeXml(str) {
   return String(str || '').replace(/[<>&'"]/g, (c) => ({
@@ -33,7 +37,7 @@ function buildSlipSvg(order) {
   ];
   let rowsSvg = '';
   rows.forEach((r, i) => {
-    const y = 355 + i * 40;
+    const y = SLIP_HEADER_HEIGHT + 195 + i * 40;
     rowsSvg += `
       <text x="60" y="${y}" font-size="20" font-weight="700" fill="#1d5fae">${escapeXml(r[0])}</text>
       <text x="260" y="${y}" font-size="20" text-anchor="middle" fill="#1c2530">${escapeXml(r[1] || '-')}</text>
@@ -45,7 +49,7 @@ function buildSlipSvg(order) {
 <svg width="${SLIP_WIDTH}" height="${SLIP_HEIGHT}" viewBox="0 0 ${SLIP_WIDTH} ${SLIP_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
   <rect width="${SLIP_WIDTH}" height="${SLIP_HEIGHT}" fill="#ffffff"/>
   <rect x="0" y="0" width="${SLIP_WIDTH}" height="${SLIP_HEADER_HEIGHT}" fill="#0a0a0a"/>
-  <text x="${SLIP_WIDTH / 2}" y="38" font-size="26" font-weight="700" letter-spacing="2" text-anchor="middle" fill="#ff6b6b" font-family="Arial, sans-serif">SHIVAM OPTICALS</text>
+  <text x="${SLIP_WIDTH / 2}" y="32" font-size="24" font-weight="700" letter-spacing="2" text-anchor="middle" fill="#ff6b6b" font-family="Arial, sans-serif">SHIVAM OPTICALS</text>
   <text x="${SLIP_WIDTH / 2}" y="${SLIP_HEADER_HEIGHT + 30}" font-size="18" fill="#667" text-anchor="middle" font-family="Arial, sans-serif">${escapeXml(order.branch)} Branch</text>
 
   <text x="60" y="${SLIP_HEADER_HEIGHT + 70}" font-size="18" fill="#667" font-family="Arial, sans-serif">Customer</text>
@@ -64,15 +68,15 @@ function buildSlipSvg(order) {
 
   <g font-family="Arial, sans-serif">${rowsSvg}</g>
 
-  <line x1="60" y1="435" x2="540" y2="435" stroke="#dfe3e8" stroke-width="1"/>
+  <line x1="60" y1="${SLIP_HEADER_HEIGHT + 275}" x2="540" y2="${SLIP_HEADER_HEIGHT + 275}" stroke="#dfe3e8" stroke-width="1"/>
 
-  <text x="60" y="470" font-size="18" fill="#667" font-family="Arial, sans-serif">ADD</text>
-  <text x="540" y="470" font-size="18" font-weight="700" text-anchor="end" fill="#1c2530" font-family="Arial, sans-serif">${escapeXml(rx.add || '-')}</text>
+  <text x="60" y="${SLIP_HEADER_HEIGHT + 310}" font-size="18" fill="#667" font-family="Arial, sans-serif">ADD</text>
+  <text x="540" y="${SLIP_HEADER_HEIGHT + 310}" font-size="18" font-weight="700" text-anchor="end" fill="#1c2530" font-family="Arial, sans-serif">${escapeXml(rx.add || '-')}</text>
 
-  <text x="60" y="505" font-size="18" fill="#667" font-family="Arial, sans-serif">PD</text>
-  <text x="540" y="505" font-size="18" font-weight="700" text-anchor="end" fill="#1c2530" font-family="Arial, sans-serif">${escapeXml(rx.pd || '-')}</text>
+  <text x="60" y="${SLIP_HEADER_HEIGHT + 345}" font-size="18" fill="#667" font-family="Arial, sans-serif">PD</text>
+  <text x="540" y="${SLIP_HEADER_HEIGHT + 345}" font-size="18" font-weight="700" text-anchor="end" fill="#1c2530" font-family="Arial, sans-serif">${escapeXml(rx.pd || '-')}</text>
 
-  <text x="${SLIP_WIDTH / 2}" y="580" font-size="14" fill="#889" text-anchor="middle" font-family="Arial, sans-serif">Dariyapur &amp; Kasba, Sultanpur · Keep this slip for your records</text>
+  <text x="${SLIP_WIDTH / 2}" y="${SLIP_HEADER_HEIGHT + 420}" font-size="14" fill="#889" text-anchor="middle" font-family="Arial, sans-serif">Dariyapur &amp; Kasba, Sultanpur · Keep this slip for your records</text>
 </svg>`;
 }
 
@@ -85,11 +89,11 @@ async function renderSlipPng(order) {
   if (fs.existsSync(SLIP_LOGO_PATH)) {
     // Leave room at the top of the header band for the "SHIVAM OPTICALS" title text,
     // and center the logo in the remaining space below it.
-    const bandTop = 50;
+    const bandTop = SLIP_HEADER_TITLE_HEIGHT;
     const bandHeight = SLIP_HEADER_HEIGHT - bandTop;
-    const logoBuffer = await sharp(SLIP_LOGO_PATH).resize({ width: 340 }).toBuffer();
+    const logoBuffer = await sharp(SLIP_LOGO_PATH).resize({ width: SLIP_LOGO_WIDTH }).toBuffer();
     const logoMeta = await sharp(logoBuffer).metadata();
-    const logoWidth = logoMeta.width || 340;
+    const logoWidth = logoMeta.width || SLIP_LOGO_WIDTH;
     const logoHeight = logoMeta.height || 90;
     const top = bandTop + Math.max(Math.round((bandHeight - logoHeight) / 2), 4);
     const left = Math.round((SLIP_WIDTH - logoWidth) / 2);
