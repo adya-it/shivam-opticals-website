@@ -45,6 +45,7 @@ function buildSlipSvg(order) {
 <svg width="${SLIP_WIDTH}" height="${SLIP_HEIGHT}" viewBox="0 0 ${SLIP_WIDTH} ${SLIP_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
   <rect width="${SLIP_WIDTH}" height="${SLIP_HEIGHT}" fill="#ffffff"/>
   <rect x="0" y="0" width="${SLIP_WIDTH}" height="${SLIP_HEADER_HEIGHT}" fill="#0a0a0a"/>
+  <text x="${SLIP_WIDTH / 2}" y="38" font-size="26" font-weight="700" letter-spacing="2" text-anchor="middle" fill="#ff6b6b" font-family="Arial, sans-serif">SHIVAM OPTICALS</text>
   <text x="${SLIP_WIDTH / 2}" y="${SLIP_HEADER_HEIGHT + 30}" font-size="18" fill="#667" text-anchor="middle" font-family="Arial, sans-serif">${escapeXml(order.branch)} Branch</text>
 
   <text x="60" y="${SLIP_HEADER_HEIGHT + 70}" font-size="18" fill="#667" font-family="Arial, sans-serif">Customer</text>
@@ -82,11 +83,15 @@ async function renderSlipPng(order) {
   let img = sharp(Buffer.from(svg));
 
   if (fs.existsSync(SLIP_LOGO_PATH)) {
-    const logoBuffer = await sharp(SLIP_LOGO_PATH).resize({ width: 440 }).toBuffer();
+    // Leave room at the top of the header band for the "SHIVAM OPTICALS" title text,
+    // and center the logo in the remaining space below it.
+    const bandTop = 50;
+    const bandHeight = SLIP_HEADER_HEIGHT - bandTop;
+    const logoBuffer = await sharp(SLIP_LOGO_PATH).resize({ width: 340 }).toBuffer();
     const logoMeta = await sharp(logoBuffer).metadata();
-    const logoWidth = logoMeta.width || 440;
-    const logoHeight = logoMeta.height || 120;
-    const top = Math.max(Math.round((SLIP_HEADER_HEIGHT - logoHeight) / 2), 8);
+    const logoWidth = logoMeta.width || 340;
+    const logoHeight = logoMeta.height || 90;
+    const top = bandTop + Math.max(Math.round((bandHeight - logoHeight) / 2), 4);
     const left = Math.round((SLIP_WIDTH - logoWidth) / 2);
     img = img.composite([{ input: logoBuffer, top, left }]);
   }
