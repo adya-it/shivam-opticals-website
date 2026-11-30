@@ -11,11 +11,11 @@ const ORDERS_PATH = path.join(DATA_DIR, 'orders.json');
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 if (!fs.existsSync(ORDERS_PATH)) fs.writeFileSync(ORDERS_PATH, '[]');
 
-const SLIP_LOGO_PATH = path.join(__dirname, 'public', 'images', 'logo.jpg');
+// Transparent-background cutout of the logo wordmark (no black signboard tile behind it).
+const SLIP_LOGO_PATH = path.join(__dirname, 'public', 'images', 'logo-transparent.png');
 const SLIP_WIDTH = 600;
-// Header is just the signboard logo (it already has "SHIVAM OPTICALS" on it),
-// centered in the black band.
-const SLIP_LOGO_WIDTH = 300;
+// Header is just the logo, centered on the plain white slip background.
+const SLIP_LOGO_WIDTH = 340;
 const SLIP_HEADER_HEIGHT = 170;
 const SLIP_HEIGHT = SLIP_HEADER_HEIGHT + 460;
 
@@ -47,7 +47,6 @@ function buildSlipSvg(order) {
   return `
 <svg width="${SLIP_WIDTH}" height="${SLIP_HEIGHT}" viewBox="0 0 ${SLIP_WIDTH} ${SLIP_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
   <rect width="${SLIP_WIDTH}" height="${SLIP_HEIGHT}" fill="#ffffff"/>
-  <rect x="0" y="0" width="${SLIP_WIDTH}" height="${SLIP_HEADER_HEIGHT}" fill="#0a0a0a"/>
   <text x="${SLIP_WIDTH / 2}" y="${SLIP_HEADER_HEIGHT + 30}" font-size="18" fill="#667" text-anchor="middle" font-family="Arial, sans-serif">${escapeXml(order.branch)} Branch</text>
 
   <text x="60" y="${SLIP_HEADER_HEIGHT + 70}" font-size="18" fill="#667" font-family="Arial, sans-serif">Customer</text>
@@ -78,8 +77,8 @@ function buildSlipSvg(order) {
 </svg>`;
 }
 
-// Renders the full slip: the SVG body, with the real shop signboard logo composited
-// into the black header band on top.
+// Renders the full slip: the SVG body, with the transparent-background logo composited
+// on top of the plain white header.
 async function renderSlipPng(order) {
   const svg = buildSlipSvg(order);
   let img = sharp(Buffer.from(svg));
