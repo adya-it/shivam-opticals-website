@@ -15,8 +15,18 @@ if (!fs.existsSync(ORDERS_PATH)) fs.writeFileSync(ORDERS_PATH, '[]');
 const SLIP_LOGO_PATH = path.join(__dirname, 'public', 'images', 'logo-transparent.png');
 const SLIP_WIDTH = 600;
 // Header is just the logo, centered on the plain white slip background.
-const SLIP_LOGO_WIDTH = 340;
-const SLIP_HEADER_HEIGHT = 170;
+const SLIP_LOGO_WIDTH = 300;
+const SLIP_HEADER_HEIGHT = 150;
+const SLIP_PAD = 36;
+const SLIP_X0 = SLIP_PAD;
+const SLIP_X1 = SLIP_WIDTH - SLIP_PAD;
+const SLIP_CW = SLIP_X1 - SLIP_X0;
+
+const SLIP_RED = '#d81f26';
+const SLIP_RED_DARK = '#b8161c';
+const SLIP_GRAY_BG = '#f2f2f2';
+const SLIP_GRAY_TEXT = '#6b7280';
+const SLIP_DARK = '#1a1a1a';
 
 function escapeXml(str) {
   return String(str || '').replace(/[<>&'"]/g, (c) => ({
@@ -42,105 +52,213 @@ function wrapText(str, maxChars) {
   return lines;
 }
 
+// Simple Material-style icon paths (24x24 viewBox), drawn inline so no icon font is needed.
+const SLIP_ICONS = {
+  person: 'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
+  calendar: 'M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11zM7 11h5v5H7v-5z',
+  wallet: 'M21 18v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1h-9a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h9zm-9-2h10V8H12v8zm4-2.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z',
+  pin: 'M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z',
+};
+function slipIcon(name, x, y, size, color) {
+  const s = size / 24;
+  return `<g transform="translate(${x},${y}) scale(${s})"><path d="${SLIP_ICONS[name]}" fill="${color}"/></g>`;
+}
+function slipGlassesIcon(x, y, size, color) {
+  const r = size * 0.32;
+  const gap = size * 0.18;
+  const cx1 = x + r;
+  const cx2 = x + r * 2 + gap + r;
+  const cy = y + r;
+  return `<g>
+    <circle cx="${cx1}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="${size * 0.09}"/>
+    <circle cx="${cx2}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="${size * 0.09}"/>
+    <line x1="${cx1 + r}" y1="${cy}" x2="${cx2 - r}" y2="${cy}" stroke="${color}" stroke-width="${size * 0.09}"/>
+    <line x1="${cx1 - r}" y1="${cy - r * 0.3}" x2="${cx1 - r * 1.6}" y2="${cy - r * 0.9}" stroke="${color}" stroke-width="${size * 0.09}"/>
+    <line x1="${cx2 + r}" y1="${cy - r * 0.3}" x2="${cx2 + r * 1.6}" y2="${cy - r * 0.9}" stroke="${color}" stroke-width="${size * 0.09}"/>
+  </g>`;
+}
+
 // Builds the slip body (everything except the logo, which is composited on afterwards)
 // as an SVG, so it renders crisply at any size without needing a headless browser.
 // The canvas height grows to fit however many detail rows this particular order has.
 function buildSlipSvg(order) {
   const rx = order.prescription || {};
   const dateStr = new Date(order.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-
   const parts = [];
   let y = SLIP_HEADER_HEIGHT;
+  const X0 = SLIP_X0, X1 = SLIP_X1, CW = SLIP_CW;
 
-  function text(x, value, { size = 18, weight = 400, color = '#1c2530', anchor = 'start' } = {}) {
+  function text(x, value, { size = 18, weight = 400, color = SLIP_DARK, anchor = 'start' } = {}) {
     parts.push(
       `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}" fill="${color}" font-family="Arial, sans-serif">${escapeXml(value)}</text>`
     );
   }
-  function row(label, value) {
-    y += 35;
-    text(60, label, { color: '#667' });
-    text(540, value, { weight: 700, anchor: 'end' });
+  function hline(x1, x2, color, width) {
+    parts.push(`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${color}" stroke-width="${width}"/>`);
   }
-  function divider(dashed) {
-    y += dashed ? 20 : 15;
-    parts.push(
-      `<line x1="60" y1="${y}" x2="540" y2="${y}" stroke="#dfe3e8" stroke-width="${dashed ? 2 : 1}"${dashed ? ' stroke-dasharray="6,6"' : ''}/>`
-    );
-    y += 10;
+  function rect(x, w, h, fill, rxCorner = 0) {
+    parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" rx="${rxCorner}" ry="${rxCorner}"/>`);
   }
 
-  y += 30;
-  text(SLIP_WIDTH / 2, `${order.branch} Branch`, { color: '#667', anchor: 'middle' });
+  // Branch name flanked by short red lines
+  y += 34;
+  const branchLabel = `${order.branch} Branch`;
+  const branchWidth = branchLabel.length * 10.5;
+  text(SLIP_WIDTH / 2, branchLabel, { size: 19, weight: 700, color: SLIP_DARK, anchor: 'middle' });
+  hline(X0, SLIP_WIDTH / 2 - branchWidth / 2 - 14, SLIP_RED, 2);
+  hline(SLIP_WIDTH / 2 + branchWidth / 2 + 14, X1, SLIP_RED, 2);
 
-  row('Customer', order.customerName);
-  row('Order Date', dateStr);
-  divider(true);
+  y += 18;
+  hline(X0, X1, SLIP_RED, 2);
 
-  y += 35;
-  text(60, 'EYE', { size: 15, weight: 700, color: '#667' });
-  text(260, 'SPH', { size: 15, weight: 700, color: '#667', anchor: 'middle' });
-  text(390, 'CYL', { size: 15, weight: 700, color: '#667', anchor: 'middle' });
-  text(520, 'AXIS', { size: 15, weight: 700, color: '#667', anchor: 'middle' });
-  divider(false);
+  // Customer / Order Date row with icons
+  y += 10;
+  const rowTop = y;
+  const midX = SLIP_WIDTH / 2;
+  y += 24;
+  parts.push(slipIcon('person', X0, rowTop, 24, SLIP_DARK));
+  text(X0 + 32, 'Customer', { size: 14, color: SLIP_GRAY_TEXT });
+  y += 26;
+  const nameLen = String(order.customerName || '').length;
+  const nameSize = nameLen > 22 ? 15 : nameLen > 16 ? 17 : 21;
+  text(X0 + 32, order.customerName, { size: nameSize, weight: 700, color: SLIP_DARK });
 
+  const y2 = rowTop + 24;
+  parts.push(slipIcon('calendar', midX + 28, rowTop, 22, SLIP_DARK));
+  const savedY = y;
+  y = y2;
+  text(midX + 58, 'Order Date', { size: 14, color: SLIP_GRAY_TEXT });
+  y = y2 + 26;
+  text(midX + 58, dateStr, { size: 21, weight: 700, color: SLIP_DARK, anchor: 'start' });
+  y = Math.max(y, savedY);
+
+  parts.push(`<line x1="${midX}" y1="${rowTop - 4}" x2="${midX}" y2="${y - 6}" stroke="#ddd" stroke-width="1.5"/>`);
+
+  y += 18;
+  hline(X0, X1, SLIP_RED, 2);
+
+  // Eye table
+  const col0w = CW * 0.3;
+  const colw = (CW - col0w) / 3;
+  const cx0 = X0, cx1 = X0 + col0w, cx2 = cx1 + colw, cx3 = cx2 + colw, cx4 = X1;
+
+  const headerH = 42;
+  rect(X0, CW, headerH, SLIP_RED);
+  y += headerH - 13;
+  text(cx0 + 16, 'EYE', { size: 15, weight: 700, color: '#fff' });
+  text((cx1 + cx2) / 2, 'SPH', { size: 15, weight: 700, color: '#fff', anchor: 'middle' });
+  text((cx2 + cx3) / 2, 'CYL', { size: 15, weight: 700, color: '#fff', anchor: 'middle' });
+  text((cx3 + cx4) / 2, 'AXIS', { size: 15, weight: 700, color: '#fff', anchor: 'middle' });
+  y += 13;
+
+  const dataRowH = 46;
   [
-    ['Right', rx.r_sph, rx.r_cyl, rx.r_axis],
-    ['Left', rx.l_sph, rx.l_cyl, rx.l_axis],
-  ].forEach((r) => {
-    y += 40;
-    text(60, r[0], { size: 20, weight: 700, color: '#1d5fae' });
-    text(260, r[1] || '-', { size: 20, anchor: 'middle' });
-    text(390, r[2] || '-', { size: 20, anchor: 'middle' });
-    text(520, r[3] || '-', { size: 20, anchor: 'middle' });
+    ['Right (OD)', rx.r_sph, rx.r_cyl, rx.r_axis, SLIP_GRAY_BG],
+    ['Left (OS)', rx.l_sph, rx.l_cyl, rx.l_axis, '#ffffff'],
+  ].forEach(([label, sph, cyl, axis, bg]) => {
+    rect(X0, CW, dataRowH, bg);
+    y += dataRowH / 2 + 7;
+    text(cx0 + 16, label, { size: 18, weight: 700, color: SLIP_DARK });
+    text((cx1 + cx2) / 2, sph || '-', { size: 18, anchor: 'middle', color: SLIP_DARK });
+    text((cx2 + cx3) / 2, cyl || '-', { size: 18, anchor: 'middle', color: SLIP_DARK });
+    text((cx3 + cx4) / 2, axis || '-', { size: 18, anchor: 'middle', color: SLIP_DARK });
+    y += dataRowH / 2 - 7;
   });
 
-  divider(false);
-  row('ADD', rx.add || '-');
+  // ADD banner
+  y += 14;
+  const addH = 44;
+  rect(X0, CW, addH, SLIP_GRAY_BG, 6);
+  y += addH / 2 + 7;
+  text(X0 + 16, 'ADD', { size: 18, weight: 700, color: SLIP_DARK });
+  text(X1 - 16, rx.add || '-', { size: 18, weight: 700, color: SLIP_DARK, anchor: 'end' });
+  y += addH / 2 - 7 + 30;
 
-  if (order.frameType) row('Frame Type', order.frameType);
+  // Lens & Frame Details section
+  const hasFrameSection = order.frameType || (order.coating && order.coating.length) || order.lensType || order.notes;
+  if (hasFrameSection) {
+    parts.push(slipGlassesIcon(X0, y - 17, 22, SLIP_RED));
+    text(X0 + 48, 'Lens & Frame Details', { size: 18, weight: 700, color: SLIP_DARK });
+    const titleWidth = 48 + 'Lens & Frame Details'.length * 10.2;
+    hline(X0 + titleWidth + 10, X1, SLIP_RED, 1.5);
+    y += 36;
 
-  if (order.coating && order.coating.length) {
-    const coatingText = order.coating
-      .map((c) => (c === 'Others' && order.coatingOther ? `Others (${order.coatingOther})` : c))
-      .join(', ');
-    row('Coating', coatingText);
+    function detailRow(label, value) {
+      text(X0, label, { size: 17, color: SLIP_GRAY_TEXT });
+      text(X0 + 155, ':', { size: 17, color: SLIP_GRAY_TEXT });
+      text(X0 + 175, value, { size: 18, weight: 700, color: SLIP_DARK });
+      y += 32;
+    }
+    if (order.frameType) detailRow('Frame Type', order.frameType);
+    if (order.coating && order.coating.length) {
+      const c = order.coating
+        .map((x) => (x === 'Others' && order.coatingOther ? `Others (${order.coatingOther})` : x))
+        .join(', ');
+      detailRow('Coating', c);
+    }
+    if (order.lensType) {
+      const l = order.lensType === 'Others' && order.lensTypeOther ? `Others (${order.lensTypeOther})` : order.lensType;
+      detailRow('Lens Type', l);
+    }
+    if (order.notes) {
+      const lines = wrapText(order.notes, 32);
+      text(X0, 'Note', { size: 17, color: SLIP_GRAY_TEXT });
+      text(X0 + 155, ':', { size: 17, color: SLIP_GRAY_TEXT });
+      text(X0 + 175, lines[0], { size: 18, weight: 700, color: SLIP_DARK });
+      y += 32;
+      for (let i = 1; i < lines.length; i++) {
+        text(X0 + 175, lines[i], { size: 18, weight: 700, color: SLIP_DARK });
+        y += 28;
+      }
+    }
+    y += 6;
   }
 
-  if (order.lensType) {
-    const lensText =
-      order.lensType === 'Others' && order.lensTypeOther ? `Others (${order.lensTypeOther})` : order.lensType;
-    row('Lens Type', lensText);
-  }
-
+  // Payment box
   if (order.totalAmount || order.advance) {
-    divider(false);
-    row('Total Amount', `Rs. ${order.totalAmount || 0}`);
-    row('Advance Paid', `Rs. ${order.advance || 0}`);
-    row('Balance Due', `Rs. ${order.balance ?? 0}`);
+    y += 8;
+    const boxH = (order.totalAmount ? 40 : 0) + (order.advance ? 40 : 0) + 20;
+    rect(X0, CW, boxH, SLIP_GRAY_BG, 8);
+    y += 30;
+    if (order.totalAmount) {
+      text(X0 + 18, 'Total Amount', { size: 17, color: SLIP_GRAY_TEXT });
+      text(X1 - 18, `₹${order.totalAmount.toLocaleString('en-IN')}`, { size: 21, weight: 700, color: SLIP_DARK, anchor: 'end' });
+      y += 40;
+    }
+    if (order.advance) {
+      text(X0 + 18, 'Advance Paid', { size: 17, color: SLIP_GRAY_TEXT });
+      text(X1 - 18, `₹${order.advance.toLocaleString('en-IN')}`, { size: 21, weight: 700, color: SLIP_DARK, anchor: 'end' });
+      y += 20;
+    }
+    y += 20;
+
+    // Balance due banner
+    const balH = 54;
+    rect(X0, CW, balH, SLIP_RED_DARK, 8);
+    parts.push(slipIcon('wallet', X0 + 18, y + balH / 2 - 13, 26, '#ffffff'));
+    y += balH / 2 + 7;
+    text(X0 + 54, 'BALANCE DUE', { size: 17, weight: 700, color: '#ffffff' });
+    const bal = order.balance ?? (order.totalAmount || 0) - (order.advance || 0);
+    text(X1 - 18, `₹${bal.toLocaleString('en-IN')}`, { size: 24, weight: 700, color: '#ffffff', anchor: 'end' });
+    y += balH / 2 - 7 + 25;
   }
 
-  if (order.notes) {
-    divider(false);
-    y += 32;
-    text(60, 'Note', { size: 15, weight: 700, color: '#667' });
-    wrapText(order.notes, 60).forEach((line) => {
-      y += 24;
-      text(60, line, { size: 15, color: '#1c2530' });
-    });
-  }
+  // Footer
+  y += 10;
+  hline(X0, X1, SLIP_RED, 1.5);
+  y += 30;
+  parts.push(slipIcon('pin', X0, y - 17, 20, SLIP_RED));
+  text(X0 + 26, 'Dariyapur & Kasba, Sultanpur', { size: 14, color: SLIP_GRAY_TEXT });
+  const leftFooterW = 26 + 'Dariyapur & Kasba, Sultanpur'.length * 7.3;
+  parts.push(
+    `<line x1="${X0 + leftFooterW + 14}" y1="${y - 14}" x2="${X0 + leftFooterW + 14}" y2="${y + 4}" stroke="#ddd" stroke-width="1.5"/>`
+  );
+  text(X0 + leftFooterW + 30, 'Keep this slip for your records', { size: 14, color: SLIP_GRAY_TEXT });
 
-  y += 55;
-  text(SLIP_WIDTH / 2, 'Dariyapur & Kasba, Sultanpur · Keep this slip for your records', {
-    size: 14,
-    color: '#889',
-    anchor: 'middle',
-  });
   const height = y + 30;
-
   return {
     height,
-    svg: `<svg width="${SLIP_WIDTH}" height="${height}" viewBox="0 0 ${SLIP_WIDTH} ${height}" xmlns="http://www.w3.org/2000/svg"><rect width="${SLIP_WIDTH}" height="${height}" fill="#ffffff"/>${parts.join('\n')}</svg>`,
+    svg: `<svg width="${SLIP_WIDTH}" height="${height}" viewBox="0 0 ${SLIP_WIDTH} ${height}" xmlns="http://www.w3.org/2000/svg"><rect width="${SLIP_WIDTH}" height="${height}" fill="#ffffff"/>${parts.join('')}</svg>`,
   };
 }
 
