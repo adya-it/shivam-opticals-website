@@ -39,7 +39,6 @@ function rxSummary(rx) {
   }
   const extra = [];
   if (rx.add) extra.push(`ADD ${rx.add}`);
-  if (rx.pd) extra.push(`PD ${rx.pd}`);
   if (extra.length) parts.push(extra.join('   '));
   return parts.join('\n');
 }
@@ -221,7 +220,6 @@ document.getElementById('orderForm').addEventListener('submit', async (e) => {
       l_cyl: document.getElementById('l_cyl').value.trim(),
       l_axis: document.getElementById('l_axis').value.trim(),
       add: document.getElementById('add').value.trim(),
-      pd: document.getElementById('pd').value.trim(),
     },
     frameType: document.getElementById('frameType').value,
     coating,

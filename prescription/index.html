@@ -215,7 +215,6 @@ form.addEventListener('submit', async (e) => {
             ${rxRow('Left', rx.l_sph, rx.l_cyl, rx.l_axis)}
           </table>
           <div class="slip-row"><span>ADD</span><span>${rx.add || '-'}</span></div>
-          <div class="slip-row"><span>PD</span><span>${rx.pd || '-'}</span></div>
           ${order.frameType ? `<div class="slip-row"><span>Frame Type</span><span>${esc(order.frameType)}</span></div>` : ''}
           ${coating ? `<div class="slip-row"><span>Coating</span><span>${esc(coating)}</span></div>` : ''}
           ${lensType ? `<div class="slip-row"><span>Lens Type</span><span>${esc(lensType)}</span></div>` : ''}

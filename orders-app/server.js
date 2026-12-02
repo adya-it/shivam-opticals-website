@@ -17,7 +17,6 @@ const SLIP_WIDTH = 600;
 // Header is just the logo, centered on the plain white slip background.
 const SLIP_LOGO_WIDTH = 340;
 const SLIP_HEADER_HEIGHT = 170;
-const SLIP_HEIGHT = SLIP_HEADER_HEIGHT + 460;
 
 function escapeXml(str) {
   return String(str || '').replace(/[<>&'"]/g, (c) => ({
@@ -25,62 +24,130 @@ function escapeXml(str) {
   }[c]));
 }
 
+// Splits a long note into lines that fit the slip width, since SVG <text> doesn't wrap on its own.
+function wrapText(str, maxChars) {
+  const words = String(str || '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let current = '';
+  words.forEach((word) => {
+    const candidate = current ? `${current} ${word}` : word;
+    if (candidate.length > maxChars && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  });
+  if (current) lines.push(current);
+  return lines;
+}
+
 // Builds the slip body (everything except the logo, which is composited on afterwards)
 // as an SVG, so it renders crisply at any size without needing a headless browser.
+// The canvas height grows to fit however many detail rows this particular order has.
 function buildSlipSvg(order) {
   const rx = order.prescription || {};
   const dateStr = new Date(order.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  const rows = [
+
+  const parts = [];
+  let y = SLIP_HEADER_HEIGHT;
+
+  function text(x, value, { size = 18, weight = 400, color = '#1c2530', anchor = 'start' } = {}) {
+    parts.push(
+      `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}" fill="${color}" font-family="Arial, sans-serif">${escapeXml(value)}</text>`
+    );
+  }
+  function row(label, value) {
+    y += 35;
+    text(60, label, { color: '#667' });
+    text(540, value, { weight: 700, anchor: 'end' });
+  }
+  function divider(dashed) {
+    y += dashed ? 20 : 15;
+    parts.push(
+      `<line x1="60" y1="${y}" x2="540" y2="${y}" stroke="#dfe3e8" stroke-width="${dashed ? 2 : 1}"${dashed ? ' stroke-dasharray="6,6"' : ''}/>`
+    );
+    y += 10;
+  }
+
+  y += 30;
+  text(SLIP_WIDTH / 2, `${order.branch} Branch`, { color: '#667', anchor: 'middle' });
+
+  row('Customer', order.customerName);
+  row('Order Date', dateStr);
+  divider(true);
+
+  y += 35;
+  text(60, 'EYE', { size: 15, weight: 700, color: '#667' });
+  text(260, 'SPH', { size: 15, weight: 700, color: '#667', anchor: 'middle' });
+  text(390, 'CYL', { size: 15, weight: 700, color: '#667', anchor: 'middle' });
+  text(520, 'AXIS', { size: 15, weight: 700, color: '#667', anchor: 'middle' });
+  divider(false);
+
+  [
     ['Right', rx.r_sph, rx.r_cyl, rx.r_axis],
     ['Left', rx.l_sph, rx.l_cyl, rx.l_axis],
-  ];
-  let rowsSvg = '';
-  rows.forEach((r, i) => {
-    const y = SLIP_HEADER_HEIGHT + 195 + i * 40;
-    rowsSvg += `
-      <text x="60" y="${y}" font-size="20" font-weight="700" fill="#1d5fae">${escapeXml(r[0])}</text>
-      <text x="260" y="${y}" font-size="20" text-anchor="middle" fill="#1c2530">${escapeXml(r[1] || '-')}</text>
-      <text x="390" y="${y}" font-size="20" text-anchor="middle" fill="#1c2530">${escapeXml(r[2] || '-')}</text>
-      <text x="520" y="${y}" font-size="20" text-anchor="middle" fill="#1c2530">${escapeXml(r[3] || '-')}</text>`;
+  ].forEach((r) => {
+    y += 40;
+    text(60, r[0], { size: 20, weight: 700, color: '#1d5fae' });
+    text(260, r[1] || '-', { size: 20, anchor: 'middle' });
+    text(390, r[2] || '-', { size: 20, anchor: 'middle' });
+    text(520, r[3] || '-', { size: 20, anchor: 'middle' });
   });
 
-  return `
-<svg width="${SLIP_WIDTH}" height="${SLIP_HEIGHT}" viewBox="0 0 ${SLIP_WIDTH} ${SLIP_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
-  <rect width="${SLIP_WIDTH}" height="${SLIP_HEIGHT}" fill="#ffffff"/>
-  <text x="${SLIP_WIDTH / 2}" y="${SLIP_HEADER_HEIGHT + 30}" font-size="18" fill="#667" text-anchor="middle" font-family="Arial, sans-serif">${escapeXml(order.branch)} Branch</text>
+  divider(false);
+  row('ADD', rx.add || '-');
 
-  <text x="60" y="${SLIP_HEADER_HEIGHT + 70}" font-size="18" fill="#667" font-family="Arial, sans-serif">Customer</text>
-  <text x="540" y="${SLIP_HEADER_HEIGHT + 70}" font-size="18" font-weight="700" text-anchor="end" fill="#1c2530" font-family="Arial, sans-serif">${escapeXml(order.customerName)}</text>
+  if (order.frameType) row('Frame Type', order.frameType);
 
-  <text x="60" y="${SLIP_HEADER_HEIGHT + 105}" font-size="18" fill="#667" font-family="Arial, sans-serif">Order Date</text>
-  <text x="540" y="${SLIP_HEADER_HEIGHT + 105}" font-size="18" font-weight="700" text-anchor="end" fill="#1c2530" font-family="Arial, sans-serif">${escapeXml(dateStr)}</text>
+  if (order.coating && order.coating.length) {
+    const coatingText = order.coating
+      .map((c) => (c === 'Others' && order.coatingOther ? `Others (${order.coatingOther})` : c))
+      .join(', ');
+    row('Coating', coatingText);
+  }
 
-  <line x1="60" y1="${SLIP_HEADER_HEIGHT + 125}" x2="540" y2="${SLIP_HEADER_HEIGHT + 125}" stroke="#dfe3e8" stroke-width="2" stroke-dasharray="6,6"/>
+  if (order.lensType) {
+    const lensText =
+      order.lensType === 'Others' && order.lensTypeOther ? `Others (${order.lensTypeOther})` : order.lensType;
+    row('Lens Type', lensText);
+  }
 
-  <text x="60" y="${SLIP_HEADER_HEIGHT + 160}" font-size="15" font-weight="700" fill="#667" font-family="Arial, sans-serif">EYE</text>
-  <text x="260" y="${SLIP_HEADER_HEIGHT + 160}" font-size="15" font-weight="700" text-anchor="middle" fill="#667" font-family="Arial, sans-serif">SPH</text>
-  <text x="390" y="${SLIP_HEADER_HEIGHT + 160}" font-size="15" font-weight="700" text-anchor="middle" fill="#667" font-family="Arial, sans-serif">CYL</text>
-  <text x="520" y="${SLIP_HEADER_HEIGHT + 160}" font-size="15" font-weight="700" text-anchor="middle" fill="#667" font-family="Arial, sans-serif">AXIS</text>
-  <line x1="60" y1="${SLIP_HEADER_HEIGHT + 175}" x2="540" y2="${SLIP_HEADER_HEIGHT + 175}" stroke="#dfe3e8" stroke-width="1"/>
+  if (order.totalAmount || order.advance) {
+    divider(false);
+    row('Total Amount', `Rs. ${order.totalAmount || 0}`);
+    row('Advance Paid', `Rs. ${order.advance || 0}`);
+    row('Balance Due', `Rs. ${order.balance ?? 0}`);
+  }
 
-  <g font-family="Arial, sans-serif">${rowsSvg}</g>
+  if (order.notes) {
+    divider(false);
+    y += 32;
+    text(60, 'Note', { size: 15, weight: 700, color: '#667' });
+    wrapText(order.notes, 60).forEach((line) => {
+      y += 24;
+      text(60, line, { size: 15, color: '#1c2530' });
+    });
+  }
 
-  <line x1="60" y1="${SLIP_HEADER_HEIGHT + 275}" x2="540" y2="${SLIP_HEADER_HEIGHT + 275}" stroke="#dfe3e8" stroke-width="1"/>
+  y += 55;
+  text(SLIP_WIDTH / 2, 'Dariyapur & Kasba, Sultanpur · Keep this slip for your records', {
+    size: 14,
+    color: '#889',
+    anchor: 'middle',
+  });
+  const height = y + 30;
 
-  <text x="60" y="${SLIP_HEADER_HEIGHT + 310}" font-size="18" fill="#667" font-family="Arial, sans-serif">ADD</text>
-  <text x="540" y="${SLIP_HEADER_HEIGHT + 310}" font-size="18" font-weight="700" text-anchor="end" fill="#1c2530" font-family="Arial, sans-serif">${escapeXml(rx.add || '-')}</text>
-
-  <text x="60" y="${SLIP_HEADER_HEIGHT + 345}" font-size="18" fill="#667" font-family="Arial, sans-serif">PD</text>
-  <text x="540" y="${SLIP_HEADER_HEIGHT + 345}" font-size="18" font-weight="700" text-anchor="end" fill="#1c2530" font-family="Arial, sans-serif">${escapeXml(rx.pd || '-')}</text>
-
-  <text x="${SLIP_WIDTH / 2}" y="${SLIP_HEADER_HEIGHT + 420}" font-size="14" fill="#889" text-anchor="middle" font-family="Arial, sans-serif">Dariyapur &amp; Kasba, Sultanpur · Keep this slip for your records</text>
-</svg>`;
+  return {
+    height,
+    svg: `<svg width="${SLIP_WIDTH}" height="${height}" viewBox="0 0 ${SLIP_WIDTH} ${height}" xmlns="http://www.w3.org/2000/svg"><rect width="${SLIP_WIDTH}" height="${height}" fill="#ffffff"/>${parts.join('\n')}</svg>`,
+  };
 }
 
 // Renders the full slip: the SVG body, with the transparent-background logo composited
 // on top of the plain white header.
 async function renderSlipPng(order) {
-  const svg = buildSlipSvg(order);
+  const { svg } = buildSlipSvg(order);
   let img = sharp(Buffer.from(svg));
 
   if (fs.existsSync(SLIP_LOGO_PATH)) {
@@ -247,7 +314,6 @@ async function logToSheet(order) {
       rx.l_cyl || '',
       rx.l_axis || '',
       rx.add || '',
-      rx.pd || '',
       new Date().toISOString(),
       order.frameType || '',
       coatingDisplay,
