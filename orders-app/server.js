@@ -227,6 +227,14 @@ async function logToSheet(order) {
     if (!token) return;
 
     const rx = order.prescription || {};
+    const coatingList = Array.isArray(order.coating) ? order.coating.slice() : [];
+    const coatingDisplay = coatingList
+      .map((c) => (c === 'Others' && order.coatingOther ? `Others (${order.coatingOther})` : c))
+      .join(', ');
+    const lensTypeDisplay =
+      order.lensType === 'Others' && order.lensTypeOther
+        ? `Others (${order.lensTypeOther})`
+        : order.lensType || '';
     const row = [
       order.id,
       order.branch,
@@ -241,6 +249,13 @@ async function logToSheet(order) {
       rx.add || '',
       rx.pd || '',
       new Date().toISOString(),
+      order.frameType || '',
+      coatingDisplay,
+      lensTypeDisplay,
+      order.totalAmount ?? '',
+      order.advance ?? '',
+      order.balance ?? '',
+      order.notes || '',
     ];
 
     const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/Sheet1!A1:append?valueInputOption=USER_ENTERED`;
@@ -308,6 +323,23 @@ app.post('/api/orders', checkPin, async (req, res) => {
     return res.status(400).json({ error: 'Unknown branch' });
   }
 
+  // Frame type: single choice. Coating: multiple choices (e.g. both Bluecut + Photochromic).
+  // Lens type: single choice, only meaningful when there's an ADD power.
+  const frameType = ['Sheet', 'Metal', 'Half Frame', 'Rimless', 'Only Lens'].includes(req.body.frameType)
+    ? req.body.frameType
+    : '';
+  const coating = Array.isArray(req.body.coating)
+    ? req.body.coating.filter((c) => ['Hardcoat', 'Bluecut', 'Photochromic', 'Others'].includes(c))
+    : [];
+  const coatingOther = coating.includes('Others') ? String(req.body.coatingOther || '').trim() : '';
+  const lensType = ['Bifocal', 'Progressive', 'Others'].includes(req.body.lensType) ? req.body.lensType : '';
+  const lensTypeOther = lensType === 'Others' ? String(req.body.lensTypeOther || '').trim() : '';
+
+  const totalAmount = Number(req.body.totalAmount) || 0;
+  const advance = Number(req.body.advance) || 0;
+  const balance = totalAmount - advance;
+  const notes = String(req.body.notes || '').trim();
+
   const now = new Date().toISOString();
   const order = {
     id: crypto.randomUUID(),
@@ -315,6 +347,15 @@ app.post('/api/orders', checkPin, async (req, res) => {
     customerName,
     phone,
     prescription: prescription || {},
+    frameType,
+    coating,
+    coatingOther,
+    lensType,
+    lensTypeOther,
+    totalAmount,
+    advance,
+    balance,
+    notes,
     status: initialStatus,
     createdAt: now,
     readyAt: initialStatus === 'ready' || initialStatus === 'collected' ? now : null,

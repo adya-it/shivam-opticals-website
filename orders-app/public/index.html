@@ -53,16 +53,34 @@
   }
   .card h2 { margin: 0 0 10px; font-size: 16px; }
   label { display: block; font-size: 13px; color: #556; margin: 8px 0 3px; }
-  input[type=text], input[type=tel] {
+  input[type=text], input[type=tel], input[type=number], select, textarea {
     width: 100%;
     padding: 10px;
     font-size: 15px;
     border: 1px solid var(--border);
     border-radius: 6px;
+    font-family: inherit;
+    background: white;
   }
+  textarea { resize: vertical; min-height: 60px; }
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .eye-label { font-weight: 600; font-size: 13px; margin-top: 10px; color: var(--blue); }
+  .checkbox-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding: 4px 2px;
+  }
+  .checkbox-group label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    color: #1c2530;
+    margin: 0;
+  }
+  .checkbox-group input[type=checkbox] { width: auto; }
   button {
     cursor: pointer;
     border: none;
@@ -184,6 +202,52 @@
           <input type="text" id="pd" />
         </div>
       </div>
+
+      <label>Frame Type</label>
+      <select id="frameType">
+        <option value="">-- Select --</option>
+        <option value="Sheet">Sheet</option>
+        <option value="Metal">Metal</option>
+        <option value="Half Frame">Half Frame</option>
+        <option value="Rimless">Rimless</option>
+        <option value="Only Lens">Only Lens</option>
+      </select>
+
+      <label>Coating</label>
+      <div class="checkbox-group" id="coatingGroup">
+        <label><input type="checkbox" value="Hardcoat" /> Hardcoat</label>
+        <label><input type="checkbox" value="Bluecut" /> Bluecut</label>
+        <label><input type="checkbox" value="Photochromic" /> Photochromic</label>
+        <label><input type="checkbox" value="Others" id="coatingOthersBox" /> Others</label>
+      </div>
+      <input type="text" id="coatingOther" placeholder="Specify other coating" style="display:none; margin-top: 6px;" />
+
+      <label>Lens Type</label>
+      <select id="lensType">
+        <option value="">-- Select (if ADD power) --</option>
+        <option value="Bifocal">Bifocal</option>
+        <option value="Progressive">Progressive</option>
+        <option value="Others">Others</option>
+      </select>
+      <input type="text" id="lensTypeOther" placeholder="Specify other lens type" style="display:none; margin-top: 6px;" />
+
+      <div class="grid3">
+        <div>
+          <label>Total Amount</label>
+          <input type="number" id="totalAmount" min="0" step="1" />
+        </div>
+        <div>
+          <label>Advance</label>
+          <input type="number" id="advance" min="0" step="1" />
+        </div>
+        <div>
+          <label>Balance</label>
+          <input type="number" id="balance" readonly />
+        </div>
+      </div>
+
+      <label>Notes (anything to add for the customer)</label>
+      <textarea id="notes" placeholder="Optional"></textarea>
 
       <button type="submit" class="btn-primary">Place Order &amp; Notify Customer</button>
     </form>

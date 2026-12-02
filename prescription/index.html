@@ -161,6 +161,23 @@ function statusLabel(status) {
   if (status === 'collected') return 'Collected';
   return status;
 }
+function esc(str) {
+  const div = document.createElement('div');
+  div.textContent = str == null ? '' : String(str);
+  return div.innerHTML;
+}
+function coatingText(order) {
+  if (!order.coating || !order.coating.length) return '';
+  return order.coating
+    .map((c) => (c === 'Others' && order.coatingOther ? `Others (${order.coatingOther})` : c))
+    .join(', ');
+}
+function lensTypeText(order) {
+  if (!order.lensType) return '';
+  return order.lensType === 'Others' && order.lensTypeOther
+    ? `Others (${order.lensTypeOther})`
+    : order.lensType;
+}
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -180,13 +197,16 @@ form.addEventListener('submit', async (e) => {
     } else {
       const order = await res.json();
       const rx = order.prescription || {};
+      const coating = coatingText(order);
+      const lensType = lensTypeText(order);
+      const hasPayment = order.totalAmount || order.advance;
       resultEl.innerHTML = `
         <div class="slip">
           <div class="slip-header">
             <div class="slip-shop">Shivam Opticals</div>
-            <div class="slip-branch">${order.branch} Branch</div>
+            <div class="slip-branch">${esc(order.branch)} Branch</div>
           </div>
-          <div class="slip-row"><span>Customer</span><span>${order.customerName}</span></div>
+          <div class="slip-row"><span>Customer</span><span>${esc(order.customerName)}</span></div>
           <div class="slip-row"><span>Order Date</span><span>${fmtDate(order.createdAt)}</span></div>
           <div class="slip-row"><span>Status</span><span class="badge ${order.status}">${statusLabel(order.status)}</span></div>
           <table class="rx-table">
@@ -196,6 +216,15 @@ form.addEventListener('submit', async (e) => {
           </table>
           <div class="slip-row"><span>ADD</span><span>${rx.add || '-'}</span></div>
           <div class="slip-row"><span>PD</span><span>${rx.pd || '-'}</span></div>
+          ${order.frameType ? `<div class="slip-row"><span>Frame Type</span><span>${esc(order.frameType)}</span></div>` : ''}
+          ${coating ? `<div class="slip-row"><span>Coating</span><span>${esc(coating)}</span></div>` : ''}
+          ${lensType ? `<div class="slip-row"><span>Lens Type</span><span>${esc(lensType)}</span></div>` : ''}
+          ${hasPayment ? `
+          <div class="slip-row"><span>Total Amount</span><span>&#8377;${order.totalAmount || 0}</span></div>
+          <div class="slip-row"><span>Advance Paid</span><span>&#8377;${order.advance || 0}</span></div>
+          <div class="slip-row"><span>Balance Due</span><span>&#8377;${order.balance ?? 0}</span></div>
+          ` : ''}
+          ${order.notes ? `<div class="slip-row"><span>Note</span><span>${esc(order.notes)}</span></div>` : ''}
         </div>
         <button class="secondary no-print" id="downloadBtn" type="button">Download / Print Slip</button>
       `;

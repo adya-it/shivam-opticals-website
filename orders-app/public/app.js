@@ -44,6 +44,27 @@ function rxSummary(rx) {
   return parts.join('\n');
 }
 
+function orderDetailsSummary(order) {
+  const parts = [];
+  if (order.frameType) parts.push(`Frame: ${order.frameType}`);
+  if (order.coating && order.coating.length) {
+    const coatingText = order.coating
+      .map((c) => (c === 'Others' && order.coatingOther ? `Others (${order.coatingOther})` : c))
+      .join(', ');
+    parts.push(`Coating: ${coatingText}`);
+  }
+  if (order.lensType) {
+    const lensText =
+      order.lensType === 'Others' && order.lensTypeOther ? `Others (${order.lensTypeOther})` : order.lensType;
+    parts.push(`Lens: ${lensText}`);
+  }
+  if (order.totalAmount || order.advance) {
+    parts.push(`₹${order.totalAmount || 0} total · ₹${order.advance || 0} advance · ₹${order.balance ?? 0} balance`);
+  }
+  if (order.notes) parts.push(`Note: ${order.notes}`);
+  return parts.join('\n');
+}
+
 async function loadBranches() {
   const res = await fetch('api/config');
   const data = await res.json();
@@ -78,6 +99,12 @@ branchSelect.addEventListener('change', () => {
   loadOrders();
 });
 
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str == null ? '' : String(str);
+  return div.innerHTML;
+}
+
 function orderCardHtml(order) {
   const badge = `<span class="badge ${order.status}">${order.status.toUpperCase()}</span>`;
   const branchTag = currentBranch === 'All' ? ` &middot; ${order.branch}` : '';
@@ -89,16 +116,19 @@ function orderCardHtml(order) {
   }
   actions += ` <button class="btn-delete" data-action="delete" data-id="${order.id}">Delete</button>`;
 
+  const details = orderDetailsSummary(order);
+
   return `
     <div class="order">
       <div class="top">
         <div>
-          <div class="name">${order.customerName}${branchTag}</div>
-          <div class="meta">📞 ${order.phone} &middot; Placed: ${fmtTime(order.createdAt)}</div>
+          <div class="name">${escapeHtml(order.customerName)}${branchTag}</div>
+          <div class="meta">📞 ${escapeHtml(order.phone)} &middot; Placed: ${fmtTime(order.createdAt)}</div>
         </div>
         ${badge}
       </div>
       <div class="rx-summary">${rxSummary(order.prescription)}</div>
+      ${details ? `<div class="rx-summary">${escapeHtml(details)}</div>` : ''}
       <div class="actions">${actions}</div>
     </div>
   `;
@@ -146,8 +176,38 @@ document.addEventListener('click', async (e) => {
   loadOrders();
 });
 
+// Coating "Others" text box only shows up when its checkbox is ticked.
+const coatingOthersBox = document.getElementById('coatingOthersBox');
+const coatingOtherInput = document.getElementById('coatingOther');
+coatingOthersBox.addEventListener('change', () => {
+  coatingOtherInput.style.display = coatingOthersBox.checked ? 'block' : 'none';
+  if (!coatingOthersBox.checked) coatingOtherInput.value = '';
+});
+
+// Lens type "Others" text box only shows up when Others is selected.
+const lensTypeSelect = document.getElementById('lensType');
+const lensTypeOtherInput = document.getElementById('lensTypeOther');
+lensTypeSelect.addEventListener('change', () => {
+  lensTypeOtherInput.style.display = lensTypeSelect.value === 'Others' ? 'block' : 'none';
+  if (lensTypeSelect.value !== 'Others') lensTypeOtherInput.value = '';
+});
+
+// Balance auto-calculates from Total Amount - Advance, but still editable if needed.
+const totalAmountInput = document.getElementById('totalAmount');
+const advanceInput = document.getElementById('advance');
+const balanceInput = document.getElementById('balance');
+function recalcBalance() {
+  const total = Number(totalAmountInput.value) || 0;
+  const advance = Number(advanceInput.value) || 0;
+  balanceInput.value = total - advance;
+}
+totalAmountInput.addEventListener('input', recalcBalance);
+advanceInput.addEventListener('input', recalcBalance);
+
 document.getElementById('orderForm').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const coating = [...document.querySelectorAll('#coatingGroup input[type=checkbox]:checked')].map((cb) => cb.value);
+
   const payload = {
     branch: currentBranch,
     customerName: document.getElementById('customerName').value.trim(),
@@ -163,6 +223,14 @@ document.getElementById('orderForm').addEventListener('submit', async (e) => {
       add: document.getElementById('add').value.trim(),
       pd: document.getElementById('pd').value.trim(),
     },
+    frameType: document.getElementById('frameType').value,
+    coating,
+    coatingOther: coatingOtherInput.value.trim(),
+    lensType: lensTypeSelect.value,
+    lensTypeOther: lensTypeOtherInput.value.trim(),
+    totalAmount: Number(totalAmountInput.value) || 0,
+    advance: Number(advanceInput.value) || 0,
+    notes: document.getElementById('notes').value.trim(),
   };
 
   const submitBtn = e.target.querySelector('button[type=submit]');
@@ -185,6 +253,9 @@ document.getElementById('orderForm').addEventListener('submit', async (e) => {
     showToast('Order saved, but WhatsApp message failed — check phone number.');
   }
   e.target.reset();
+  coatingOtherInput.style.display = 'none';
+  lensTypeOtherInput.style.display = 'none';
+  balanceInput.value = '';
   loadOrders();
 });
 
